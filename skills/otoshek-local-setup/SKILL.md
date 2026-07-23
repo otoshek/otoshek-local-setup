@@ -422,10 +422,15 @@ Check: `node --version` (v18+ recommended)
 eval "$(/opt/homebrew/bin/brew shellenv)" && cd $PROJECT_ROOT/frontend && npm install
 ```
 
-Create `$PROJECT_ROOT/frontend/.env.local` with the optional feature variables (commented out — uncomment when ready to use):
+Create `$PROJECT_ROOT/frontend/.env.local`. This holds the required local WebSocket URL plus optional feature variables (commented out — uncomment when ready to use). The block below is **safe to run more than once**: it only creates the file if missing, and only appends the WebSocket line if it isn't already set, so any values the user added are preserved.
 
 ```bash
-cat > $PROJECT_ROOT/frontend/.env.local << 'EOF'
+ENV_LOCAL="$PROJECT_ROOT/frontend/.env.local"
+
+# Create with optional feature flags only if the file doesn't exist yet
+# (re-running the skill must not clobber values the user added).
+if [ ! -f "$ENV_LOCAL" ]; then
+  cat > "$ENV_LOCAL" << 'EOF'
 # Analytics — Google Analytics + Microsoft Clarity via Google Tag Manager
 # Get your GTM container ID from tagmanager.google.com
 # Setting this activates tracking scripts and shows the cookie consent banner
@@ -435,6 +440,16 @@ cat > $PROJECT_ROOT/frontend/.env.local << 'EOF'
 # Must also set SEO_ENABLED=true in .env.development (controls robots.txt)
 # VITE_SEO_ENABLED=true
 EOF
+fi
+
+# Ensure the required local assistant WebSocket URL is present (idempotent).
+# The local backend serves HTTPS on :8000, so the assistant WebSocket must use
+# wss://. Without this the frontend runtime falls back to ws://localhost:8000,
+# which cannot connect to the TLS-enabled backend — the chat message shows in the
+# UI but fails to send. Production uses a same-origin wss:// and does not need this.
+if ! grep -q '^VITE_WEBSOCKET_URL_LOCAL=' "$ENV_LOCAL"; then
+  printf '\n# Assistant WebSocket — local backend serves HTTPS on :8000, so wss:// is required.\nVITE_WEBSOCKET_URL_LOCAL=wss://localhost:8000\n' >> "$ENV_LOCAL"
+fi
 ```
 
 Do NOT run `npm run dev` here — the frontend dev server is launched automatically via the "Django + Frontend" compound in launch.json (Step 3).
