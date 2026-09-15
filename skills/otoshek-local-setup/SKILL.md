@@ -8,6 +8,7 @@ description: >
   (2) user says "set up my local environment" or "local setup",
   (3) user wants to configure their machine to develop Otoshek locally.
   Supports macOS, Linux, and Windows. Auto-detects what is already installed and skips completed steps.
+  Can optionally add a terminal shortcut to launch the project, only with the user's explicit consent.
   Expects a Git SSH repo URL as argument, e.g. "/otoshek-local-setup git@github.com:user/repo.git".
 ---
 
@@ -408,10 +409,39 @@ print('API key added successfully')
 
 **Sync Stripe data:**
 ```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py djstripe_sync_models price plan product customer subscription WebhookEndpoint 2>&1 | tail -5
+eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py djstripe_sync_models product price customer subscription WebhookEndpoint 2>&1 | tail -20
 ```
 
-This pulls products, prices, plans, customers, subscriptions, and webhook endpoints from Stripe test mode into the local database.
+This pulls products, prices, customers, subscriptions, and webhook endpoints from Stripe test mode into the local database.
+
+> **Do NOT add `plan` to this command.** dj-stripe 2.10+ removed the `Plan` model, and including it aborts the
+> whole sync with `CommandError: Unknown model: djstripe.plan` — nothing gets synced. Prices replaced Plans.
+
+A fresh Stripe test account normally reports `(no results)` for Customer and Subscription. That is expected,
+not a failure — only Product, Price, and WebhookEndpoint should return rows.
+
+**Verify the price IDs actually match.** A sync can succeed while `.env.development` still holds price IDs from a
+different Stripe account, which silently breaks the pricing page. Confirm every configured ID exists in the synced data:
+```bash
+eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && cd $PROJECT_ROOT && python manage.py shell -c "
+import os
+from djstripe.models import Price
+db = {p.id: p for p in Price.objects.all()}
+names = ['STRIPE_STARTER_MONTHLY_PRICE_ID','STRIPE_STARTER_YEARLY_PRICE_ID','STRIPE_STANDARD_MONTHLY_PRICE_ID','STRIPE_STANDARD_YEARLY_PRICE_ID','STRIPE_PREMIUM_MONTHLY_PRICE_ID','STRIPE_PREMIUM_YEARLY_PRICE_ID']
+ok = True
+for n in names:
+    pid = os.environ.get(n, '').strip()
+    p = db.get(pid)
+    if p:
+        print('OK   %-34s %s %s/%s' % (n, p.unit_amount / 100, p.currency.upper(), p.recurring.get('interval')))
+    else:
+        ok = False
+        print('MISS %-34s %s  <-- not in synced prices' % (n, pid))
+print('all match:', ok, '| prices in DB:', len(db))
+"
+```
+If any line says `MISS`, the price ID in `.env.development` belongs to a different Stripe account — get the correct
+IDs from the deployment output before continuing.
 
 ### Step 11: Node.js + Frontend Dependencies
 
@@ -464,3 +494,161 @@ Tell the user:
 > 4. Open https://localhost:5173 (must use `https://`, not `http://`)
 > 5. You should see the application interface
 > 6. Try signing in with Google OAuth and testing subscription features
+
+Then offer the optional terminal shortcut in Step 13 — ask, do not assume.
+
+### Step 13: Optional CLI Shortcut
+
+**This step is OPTIONAL and requires explicit consent. Never create the shortcut unless the user asks for it.**
+
+Offer it once, then respect the answer:
+
+> Optionally, I can add a terminal shortcut so you can start both servers by typing a single word from
+> anywhere — no VS Code needed. It runs the backend and frontend together and stops both with Ctrl-C.
+> Want one? If so, what should it be called?
+
+Use `AskUserQuestion` with at least two options (e.g. "Yes, add a shortcut" / "No thanks"). If the user
+declines, skip the rest of this step entirely and do not bring it up again.
+
+#### 13a. Validate the requested name
+
+Once the user supplies a name, **verify it before writing anything**. Run in a login shell so aliases,
+functions, and the full `PATH` are all loaded:
+
+```bash
+zsh -lic 'NAME=<name>; command -v "$NAME" 2>&1 || echo FREE' 2>/dev/null
+```
+
+Reject the name and ask for another if **any** of these is true:
+
+1. **Already taken** — `command -v` resolves to a binary, alias, function, or builtin.
+2. **Reserved/common command** — even if not currently installed, refuse names that collide with standard
+   tooling the user may install later: `git ls cd rm mv cp sudo su kill ssh scp npm npx node python pip brew
+   docker code open curl wget make cat echo env export source exit man ps df du tar zip find grep sed awk
+   chmod chown ln mkdir touch head tail diff which type date clear vi vim nano psql createdb dropdb celery
+   django-admin serve start stop run build deploy install update upgrade test`.
+3. **Dangerously similar to a destructive command** — reject anything within one character of `rm`, `mv`,
+   `dd`, `su`, `sudo`, `kill`, `shutdown`, `reboot`, `mkfs`, `fdisk`. A shortcut named `rn` or `sudp` turns a
+   typo into a launch, and worse, trains the muscle memory that lives next to `rm`.
+4. **Single character** — too likely to collide with a personal alias the user forgot about.
+5. **Not a valid shell identifier** — must match `^[a-zA-Z_][a-zA-Z0-9_-]*$`.
+
+Tell the user *why* a name was rejected and ask for another. Do not silently pick a different name yourself.
+
+#### 13b. Detect what the project actually runs
+
+Do not assume module names — generated projects differ. Derive them:
+
+```bash
+# Django settings module, e.g. "sme_automation.settings" -> project package is "sme_automation"
+grep -o "DJANGO_SETTINGS_MODULE['\"], *['\"][^'\"]*" $PROJECT_ROOT/manage.py | sed "s/.*['\"]//"
+# Celery present?
+ls $PROJECT_ROOT/*/celery.py 2>/dev/null || echo "no celery"
+```
+
+- **Celery**: include a worker process only if a `celery.py` exists in the project package.
+- **`REDIS_URL`**: set it only if the project actually needs Redis *and* a local Redis is running
+  (`redis-cli ping`). Most generated apps fall back to `InMemoryChannelLayer` when it is unset — exporting a
+  URL that points at a Redis that is not running **breaks the assistant WebSocket**. When in doubt, leave it unset.
+- If the user has other project launchers using Redis, give this one a **different Redis DB number** to avoid
+  cross-project key collisions.
+
+#### 13c. Write the function
+
+Back up the shell config first, then append. Use `~/.zshrc` for zsh, `~/.bashrc` for bash (check `$SHELL`):
+
+```bash
+cp ~/.zshrc ~/.zshrc.bak-$(date +%Y%m%d-%H%M%S)
+```
+
+Append a function named after the user's chosen name (`<NAME>`), substituting the detected
+`<PROJECT_PACKAGE>`, `$PROJECT_ROOT`, and cert paths:
+
+```bash
+# <APP_NAME> local launcher
+<NAME>() {
+  local root_dir="$PROJECT_ROOT"
+  local python_bin="$root_dir/.venv/bin/python"
+  local app_name="<APP_NAME>"
+  local frontend_url="https://localhost:5173"
+  local backend_pid=""
+  local frontend_pid=""
+
+  if [[ ! -x "$python_bin" ]]; then
+    echo "$app_name: venv not found at $python_bin" >&2
+    return 1
+  fi
+
+  cd "$root_dir" || return
+
+  _<NAME>_cleanup() {
+    trap - INT TERM EXIT
+    if [[ -n "$frontend_pid" ]] && kill -0 "$frontend_pid" 2>/dev/null; then
+      kill "$frontend_pid" 2>/dev/null || true
+    fi
+    if [[ -n "$backend_pid" ]] && kill -0 "$backend_pid" 2>/dev/null; then
+      kill "$backend_pid" 2>/dev/null || true
+    fi
+    wait 2>/dev/null || true
+  }
+
+  trap _<NAME>_cleanup INT TERM EXIT
+
+  echo "Starting $app_name backend..."
+  (
+    cd "$root_dir"
+    export PYTHONUNBUFFERED=1
+    export DJANGO_SETTINGS_MODULE="<PROJECT_PACKAGE>.settings"
+    exec "$python_bin" -m daphne -e "ssl:8000:privateKey=$KEY_FILE:certKey=$CERT_FILE" <PROJECT_PACKAGE>.asgi:application
+  ) &
+  backend_pid=$!
+
+  echo "Starting $app_name frontend..."
+  (
+    cd "$root_dir/frontend"
+    exec npm run dev
+  ) &
+  frontend_pid=$!
+
+  echo "$app_name frontend running on $frontend_url"
+  echo "Admin: https://localhost:8000/admin (admin / admin1234)"
+  echo "Press Ctrl-C to stop backend and frontend."
+
+  sleep 3
+  open "$frontend_url" >/dev/null 2>&1 || true
+
+  wait "$backend_pid" "$frontend_pid"
+}
+```
+
+Notes:
+- On **Linux**, replace `open` with `xdg-open`.
+- On **Windows**, skip this step — offer a `.bat` file or a PowerShell function in `$PROFILE` instead, and
+  only if the user wants one.
+- If the project has Celery, add a third background block (`-m celery -A <PROJECT_PACKAGE> worker -l info`)
+  and include its PID in the cleanup and the final `wait`.
+
+#### 13d. Verify it works
+
+Do not tell the user it works until these all pass:
+
+```bash
+# 1. Syntax is valid — a broken rc file breaks every new terminal
+zsh -n ~/.zshrc && echo "SYNTAX OK"
+# 2. The name resolves in a fresh login shell
+zsh -lic 'type <NAME>' 2>/dev/null
+```
+
+Then launch it, confirm both ports answer, and confirm **Ctrl-C cleanup releases both ports** (a launcher
+that leaks processes will block the next run and F5):
+
+```bash
+curl -s -o /dev/null -w "backend=%{http_code}\n" --max-time 3 https://localhost:8000/admin/login/
+curl -s -o /dev/null -w "frontend=%{http_code}\n" --max-time 3 https://localhost:5173/
+pkill -INT -f "<NAME>"; sleep 4
+lsof -nP -iTCP:8000 -sTCP:LISTEN >/dev/null 2>&1 || echo "8000 free"
+lsof -nP -iTCP:5173 -sTCP:LISTEN >/dev/null 2>&1 || echo "5173 free"
+```
+
+Stop the servers when done so the ports are free for F5, and tell the user the function only takes effect in
+**new** terminal tabs — for an already-open one they must run `source ~/.zshrc` first.

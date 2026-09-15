@@ -47,6 +47,7 @@ After Otoshek deploys your SaaS app, you'll receive a GitHub repository. This sk
 - Configures environment variables (Google OAuth, Mailjet, Stripe)
 - Syncs Stripe products and pricing from test mode
 - Sets up VS Code with F5 launch for Django + React simultaneously (`launch.json`)
+- Optionally adds a terminal shortcut (a single word that starts both servers) — only if you ask for it
 
 Supports **macOS**, **Linux**, and **Windows**. Auto-detects what is already installed and skips completed steps.
 
