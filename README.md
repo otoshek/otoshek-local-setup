@@ -9,15 +9,15 @@ A Claude Code skill that gets your Otoshek app running on your own computer, so 
   with React pages or Django pages.
 - **Your credentials.** On your Otoshek deployment page, click **View Local Dev Setup** and copy the `.env.development`
   block into a file on your computer.
-- **Claude Code**, in the Claude desktop app or in a terminal.
+- **Claude Code**, in the Claude desktop app or in a terminal. If you use **ChatGPT**, see [With ChatGPT](#with-chatgpt).
 
 You don't need to install anything else. The skill installs what is missing.
 
 ## 1. Create a folder for your app
 
 In the Claude app, open the **Code** tab, click the folder menu below the message box, and choose **Open a folder**. On a Mac, click
-**New Folder** right there, without choosing Documents or Desktop first, so your Mac has fewer permission questions later. Give the folder the same
-name as your app on GitHub, for example `invoice-tracker`. Open it, and click **Trust workspace** when Claude asks.
+the **house icon** with your name on the left, then **New Folder**. Don't use Documents or Desktop: your Mac would ask for more permissions later.
+Give the folder the same name as your app on GitHub, for example `invoice-tracker`. Open it, and click **Trust workspace** when Claude asks.
 
 The folder must be **empty**. Your app will be placed directly in it, so you can keep working in the same place afterwards.
 
@@ -68,11 +68,24 @@ don't see one, refresh the page. Your changes stay on your computer until you pu
 VS Code is installed too, for when you want to look at the code. **F5** starts the app there. Use either VS Code or the shortcut, not both
 at the same time.
 
+## With ChatGPT
+
+The same two messages work in the ChatGPT desktop app:
+
+1. Choose **Codex** at the top left. Click **Choose project** above the message box, then **New project**.
+2. Click **Add**. On a Mac, click the **house icon** with your name, then **New Folder**. Name the folder like your app on GitHub and open it.
+3. Click **Create project**, then **Trust folder**.
+4. Paste the message from step 2 above, and when the skill is installed, the message from step 3.
+
+ChatGPT has no **▷** button. When it shows a command that needs your password, copy the command, open the **Terminal** app, paste it and press
+Enter. Type your password there, never in the chat.
+
 ## What was tested
 
 Apps with Django pages and with React pages:
 
 - **macOS**, with Django 5.2 and 6.1. With Django 6.1 and Django pages also on an empty Mac, in the Claude app.
+  In the ChatGPT app, only the installation and the start, up to the password step.
 - **Ubuntu** 26.04 with Django 6.1. An earlier version of the skill was also tested on 22.04 and 24.04.
 - **Windows**, with Django 6.1, on Windows Server 2025, not yet on Windows 11
 
