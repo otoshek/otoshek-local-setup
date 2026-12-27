@@ -1,654 +1,446 @@
 ---
 name: otoshek-local-setup
 description: >
-  Set up a complete Otoshek local development environment from scratch.
-  Installs system dependencies (Homebrew, Git, SSH, mkcert, PostgreSQL, Python 3.13, Node.js),
-  configures SSL certificates, creates databases, sets up Django backend and React frontend,
-  and configures Stripe integration. Use when (1) setting up a new development machine for Otoshek,
-  (2) user says "set up my local environment" or "local setup",
-  (3) user wants to configure their machine to develop Otoshek locally.
-  Supports macOS, Linux, and Windows. Auto-detects what is already installed and skips completed steps.
-  Can optionally add a terminal shortcut to launch the project, only with the user's explicit consent.
-  Expects a Git SSH repo URL as argument, e.g. "/otoshek-local-setup git@github.com:user/repo.git".
+  Set up a complete local development environment for an app deployed with Otoshek.
+  Downloads the app from GitHub into the open folder, installs what is missing (GitHub CLI, mkcert, PostgreSQL,
+  Python 3.13, Node.js, VS Code), configures HTTPS certificates, the database, credentials and Stripe data, checks that
+  the app works, and adds a shortcut to the project folder that starts it with a double-click. Handles Django 5.2 and 6.1, with React
+  pages or Django pages.
+  Use when (1) setting up a computer to work on an Otoshek app, (2) the user says "set up my local
+  environment" or "local setup", (3) the user wants to run their deployed Otoshek app locally.
+  Skips whatever is already installed. Works on macOS, Windows and Ubuntu.
+  Expects a GitHub repo URL as argument, e.g. "/otoshek-local-setup https://github.com/user/repo".
 ---
 
 # Otoshek Local Setup
 
-Set up a complete local development environment for the Otoshek project.
-
-## Invocation
+Get the user's deployed Otoshek app running on their own computer.
 
 ```
-/otoshek-local-setup git@github.com:USER/REPO.git
+/otoshek-local-setup https://github.com/USER/REPO
 ```
 
-The user should launch Claude from the parent directory where they want the project cloned. For example, if they run Claude from `~/Projects`, the repo will be cloned into `~/Projects/REPO/`.
+The app goes **directly into the folder that is open**, so that the user can keep working in the same place afterwards. If
+no URL was given, ask for it.
 
-## Strategy
+## How to work
 
-1. Parse the repo URL from the skill arguments. If not provided, ask for it.
-2. **Normalize the URL to SSH format.** The user may provide either format:
-   - SSH: `git@github.com:USER/REPO.git` — use as-is
-   - HTTPS: `https://github.com/USER/REPO` — convert to `git@github.com:USER/REPO.git`
-   - Then check `~/.ssh/config` for a GitHub host alias (e.g., `Host github.com-work`). If an alias exists, replace `github.com` with the alias in the SSH URL (e.g., `git@github.com-work:USER/REPO.git`).
-3. Derive `REPO_NAME` from the URL (last path segment without `.git`).
-4. Set `PROJECT_ROOT` to `<CWD>/<REPO_NAME>` — this is the absolute path used for ALL file operations from step 3 onward.
-5. Detect OS at start: run `uname -s` (Darwin = macOS, Linux = Linux). On Windows, check for `C:\Windows`.
-6. For OS-specific install commands, read [references/os-commands.md](references/os-commands.md).
-7. Execute steps sequentially. Check if each tool is already installed before installing. Report status as you go.
-8. Pipe verbose install commands through `tail -10` to conserve context (e.g., `brew install postgresql@17 2>&1 | tail -10`). Always verify installation with a separate version check afterward.
+- **The user is probably not technical.** Say what you are doing in one plain sentence per step. When they must
+  act, give numbered steps and wait. Don't show them command output unless something failed.
+- **Order matters.** Everything that needs the user (Steps 1-4) comes first, so they can walk away after that.
+- **Detect, don't assume.** Otoshek apps come in four versions, and Step 3 detects which one this is:
 
-## Claude Code Environment Constraints
+  | | React pages | Django pages |
+  |---|---|---|
+  | **Django 5.2** | open `https://localhost:5173` | open `https://localhost:8000` |
+  | **Django 6.1** | open `https://localhost:5173` | open `https://localhost:8000` |
 
-Each Claude Code `Bash` tool call runs in a **fresh, non-login shell**. This has critical implications:
+  The steps are the same for all four. Only the address changes, and PostgreSQL 15 or newer covers both Django versions.
+- **Never handle secrets in the chat.** Don't ask the user to paste keys to you, don't read `.env.development`
+  aloud, and don't print its values. The checks below only print variable names.
+- **No terminal work for the user.** Run everything yourself. The only exception is a command that needs their password,
+  because you can't answer password prompts: Step 1. Give it alone, on **one line**, in a code block marked `bash`. The
+  Claude app then shows a **Run** button on it, which opens the terminal panel, where they type the password.
+- **Don't open VS Code** or any other developer tool in front of the user. It is installed for later.
+- **Safe to run again.** Every step checks what already exists. Never drop or alter an existing database.
 
-- **No persistent shell state** — `PATH` changes, virtual environment activations, environment variable exports, and `cd` all reset between Bash calls. You must re-establish state in every call.
-- **No sudo access** — The skill cannot run commands that prompt for a password (e.g., Homebrew install, `mkcert -install`). If a step fails because a tool is missing, print the exact install command for the user to run, then wait for them to confirm before continuing.
-- **Tool API constraints** — `AskUserQuestion` requires 2-4 options (always provide at least 2). `Write` and `Edit` tools require a `Read` first if the file may already exist.
+### State between commands
 
-### Shell Prefix Variables
-
-Every Bash command that needs brew-installed tools, PostgreSQL CLI, or the Python venv must chain the relevant prefixes:
-
-| Variable | Value (macOS) | Needed after |
-|---|---|---|
-| `BREW_PREFIX` | `eval "$(/opt/homebrew/bin/brew shellenv)" && ` | Step 1 |
-| `PG_PATH` | `export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && ` | Step 4 |
-| `VENV_ACTIVATE` | `source $PROJECT_ROOT/.venv/bin/activate && ` | Step 6 |
-
-**Usage pattern:** `BREW_PREFIX` + `PG_PATH` + `VENV_ACTIVATE` + `<command>`
-
-Example (Django management command):
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@17/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py migrate
-```
-
-**Linux note:** `BREW_PREFIX` uses `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"`. `PG_PATH` is not needed on Linux (`apt` puts `psql` in the system PATH).
-
-## Workflow
-
-### Step 1: Homebrew
-
-Check: `brew --version`
-- If found: set `BREW_PREFIX` and continue
-- If not found: print the install command from references/os-commands.md and wait for the user to install it, then verify and continue
-- Windows: inform user to use Chocolatey or WSL 2
-
-Once Homebrew is confirmed present, set `BREW_PREFIX` for all subsequent commands (`eval "$(/opt/homebrew/bin/brew shellenv)" && ` on macOS, `eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)" && ` on Linux).
-
-### Step 2: Git + SSH + Clone Repository
-
-**Git:** Check `git --version`. If missing, install using OS-specific command from references/os-commands.md.
-
-**SSH for GitHub:** Test the connection directly first — this is the most reliable signal:
-```bash
-ssh -T git@github.com 2>&1
-```
-- If output contains "successfully authenticated": SSH is working. Skip key generation entirely.
-- If that fails, check for existing keys and config:
-  - `ls ~/.ssh/*.pub` — look for ANY public keys (users often have custom names like `id_ed25519_work`, `id_ed25519_personal`, etc.)
-  - `cat ~/.ssh/config` — check for GitHub host entries (e.g., `Host github.com` or aliases like `github.com-work`)
-  - If keys and config exist but `ssh -T` failed, the issue is likely agent/config, not missing keys. Debug rather than regenerate.
-- Only if NO keys exist at all:
-  - Ask user for their email (use AskUserQuestion with at least 2 options, e.g., "Use detected Git email" / "Enter different email")
-  - Run `ssh-keygen -t ed25519 -C "user_email"`
-  - Start SSH agent and add key (OS-specific commands from references/os-commands.md)
-  - Copy public key to clipboard (OS-specific)
-
-**Only if a new key was generated — PAUSE for human action:**
-> I've copied your SSH public key to the clipboard. Add it to GitHub:
-> 1. Go to GitHub → Settings → SSH and GPG keys
-> 2. Click "New SSH key", paste, and save
-> 3. Tell me when done.
-
-After any path above, verify: `ssh -T git@github.com`
-
-**Clone:** Run `git clone <REPO_URL>` in the current working directory. This creates `<CWD>/<REPO_NAME>/`. Set `PROJECT_ROOT` to the absolute path of this directory. Confirm by checking that `$PROJECT_ROOT/manage.py` exists.
-
-From this point forward, ALL file paths are absolute using `$PROJECT_ROOT`:
-- `$PROJECT_ROOT/backend/settings.py`
-- `$PROJECT_ROOT/.vscode/launch.json`
-- `$PROJECT_ROOT/frontend/vite.config.js`
-- `$PROJECT_ROOT/.env.development`
-- `$PROJECT_ROOT/requirements.txt`
-- etc.
-
-**VS Code:** Check `code --version`
-- If found: open the project with `code $PROJECT_ROOT`
-- If not found: ask the user if they want to install it (VS Code is used later for debugging with F5).
-  - If yes, install (OS-specific, see references/os-commands.md), then open with `code $PROJECT_ROOT`
-  - If no: skip. The user can use their preferred editor. Note that launch.json and F5 instructions later assume VS Code.
-
-### Step 3: mkcert + SSL Certificates
-
-Check: `eval "$(/opt/homebrew/bin/brew shellenv)" && mkcert -version`
-- If not found: install using OS-specific command from references/os-commands.md
-
-Install the local CA (requires password — if it fails, print the command and ask the user to run it):
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && mkcert -install 2>&1 | tail -5
-```
-
-**Check for existing certificates** before generating:
-```bash
-CERT_FILE=~/certs/localhost+2.pem
-KEY_FILE=~/certs/localhost+2-key.pem
-```
-
-- If both files exist, check expiry:
-  ```bash
-  openssl x509 -enddate -noout -in ~/certs/localhost+2.pem
-  ```
-  - If not yet expired: skip generation, reuse existing certs.
-  - If expired: regenerate (see below).
-- If either file is missing: generate (see below).
-
-**Generate certificates** (only if missing or expired):
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && mkdir -p ~/certs && cd ~/certs && mkcert localhost 127.0.0.1 ::1
-```
-
-Get absolute cert paths:
-```bash
-CERT_FILE=$(realpath ~/certs/localhost+2.pem)
-KEY_FILE=$(realpath ~/certs/localhost+2-key.pem)
-```
-
-**Configure settings.json:** First **Read** `$PROJECT_ROOT/.vscode/settings.json` (it may already exist). Then create or update it to prevent Python from auto-activating the venv in integrated terminals (which breaks the frontend terminal):
-```json
-{
-  "python.terminal.activateEnvironment": false,
-  "python.terminal.activateEnvInCurrentTerminal": false
-}
-```
-
-**Configure launch.json:** First **Read** `$PROJECT_ROOT/.vscode/launch.json` (it may already exist). Then create or update it. Include both backend and frontend configs, plus a compound to launch both with a single F5:
-```json
-{
-    "version": "0.2.0",
-    "configurations": [
-      {
-        "name": "Django_server",
-        "type": "debugpy",
-        "request": "launch",
-        "python": "${workspaceFolder}/.venv/bin/python",
-        "program": "manage.py",
-        "args": [
-          "runserver_plus",
-          "localhost:8000",
-          "--cert-file",
-          "$CERT_FILE",
-          "--key-file",
-          "$KEY_FILE"
-        ],
-        "django": true,
-        "justMyCode": true,
-        "env": { "PYTHONUNBUFFERED": "1" },
-        "cwd": "${workspaceFolder}",
-        "console": "integratedTerminal"
-      },
-      {
-        "name": "Frontend_Dev",
-        "type": "pwa-node",
-        "request": "launch",
-        "runtimeExecutable": "npm",
-        "runtimeArgs": ["run", "dev"],
-        "cwd": "${workspaceFolder}/frontend",
-        "console": "integratedTerminal",
-        "skipFiles": ["<node_internals>/**"]
-      }
-    ],
-    "compounds": [
-      {
-        "name": "Django + Frontend",
-        "configurations": [
-          "Django_server",
-          "Frontend_Dev"
-        ],
-        "stopAll": true
-      }
-    ]
-}
-```
-The user can select "Django + Frontend" from the debug dropdown to start both servers at once. Each opens in its own integrated terminal.
-
-**Configure vite.config.js:** **Read** `$PROJECT_ROOT/frontend/vite.config.js` first, then **Edit** the `https` section:
-```javascript
-https: {
-  key: fs.readFileSync(path.resolve(__dirname, '$KEY_FILE')),
-  cert: fs.readFileSync(path.resolve(__dirname, '$CERT_FILE')),
-},
-```
-
-### Step 4: PostgreSQL
-
-**Check version:** `eval "$(/opt/homebrew/bin/brew shellenv)" && psql --version`
-- Versions 14-17: usable, skip install. Note the major version number (e.g., 14, 17).
-- Version 13 or older: recommend installing 17
-- Not found: install PostgreSQL 17:
-  ```bash
-  eval "$(/opt/homebrew/bin/brew shellenv)" && brew install postgresql@17 2>&1 | tail -10
-  ```
-
-After install (or if already installed), define `PG_PATH` using the detected version. All subsequent `psql`, `createdb`, and `pg_isready` commands must be prefixed with both `BREW_PREFIX` and `PG_PATH`.
-
-**Check if already running:**
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && pg_isready -q
-```
-- If ready: skip starting the service
-- If not ready, start using the **installed** version (not hardcoded 17):
-  ```bash
-  eval "$(/opt/homebrew/bin/brew shellenv)" && brew services start postgresql@<INSTALLED_VERSION> 2>&1 | tail -5
-  ```
-  - Linux: `sudo systemctl start postgresql` (user must run manually)
-- Verify after starting:
-  ```bash
-  eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && pg_isready -q
-  ```
-
-> Replace `<VERSION>` with the actual detected PostgreSQL major version throughout this step.
-
-**Create superuser:**
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && createuser -s postgres 2>/dev/null || true
-```
-
-**Create a fresh database.** Never drop or modify existing databases.
-Pick a unique name by checking what already exists:
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && DB_NAME="local_otoshek" && while psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | grep -q 1; do DB_NAME="local_otoshek_$((++i))"; done && createdb -U postgres -O postgres "$DB_NAME" && echo "Created database: $DB_NAME"
-```
-Remember the final `DB_NAME` — use it in Step 5 when configuring `settings.py`.
-Tell the user which database name was created (especially if it wasn't the default).
-- Verify:
-  ```bash
-  eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && psql -U postgres -tAc "SELECT datname FROM pg_database WHERE datname = '$DB_NAME'"
-  ```
-
-### Step 5: Configure Django Database
-
-**Read** `$PROJECT_ROOT/backend/settings.py` first, then **Edit** the DATABASES section — use the `$DB_NAME` from Step 4:
-```python
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': '$DB_NAME',  # use the actual name created in Step 4
-        'USER': 'postgres',
-        'PASSWORD': '',
-        'HOST': 'localhost',
-        'PORT': '5432',
-        'OPTIONS': {'sslmode': 'disable'},
-    }
-}
-```
-
-### Step 6: Python 3.13 + Virtual Environment
-
-Check: `eval "$(/opt/homebrew/bin/brew shellenv)" && python3.13 --version`
-- If not found: install using OS-specific command from references/os-commands.md
-
-Create venv and install deps:
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && python3.13 -m venv $PROJECT_ROOT/.venv
-```
+Each Bash call starts a fresh shell: `cd`, `PATH` and variables are lost. Step 3 therefore saves the settings to
+`<PROJECT_ROOT>/.git/otoshek-setup.env` (never committed, contains no secrets). From then on, start **every**
+command with this line, written with the real absolute path:
 
 ```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && source $PROJECT_ROOT/.venv/bin/activate && pip install -r $PROJECT_ROOT/requirements.txt 2>&1 | tail -10
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
 ```
 
-> **From this point forward**, prepend `VENV_ACTIVATE` (`source $PROJECT_ROOT/.venv/bin/activate && `) to every Python/pip/Django command. On Windows use `$PROJECT_ROOT\.venv\Scripts\activate` instead.
+It sets `PATH`, `PROJECT_ROOT`, `PKG`, `APP_URL`, `CERT_FILE`, `KEY_FILE` and later `PG_PORT` and `DB_NAME`, and moves
+into the project. Being in the project folder is required: the app loads `.env.development` from the current folder.
 
-### Step 7: Apply Migrations
+### Which computer
 
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py migrate
-```
-> Replace `<VERSION>` with the actual PostgreSQL version detected in Step 4.
+- **Windows:** read [references/windows.md](references/windows.md) now and follow it **instead of** the steps below. The app is
+  installed directly on Windows. Never suggest WSL, Ubuntu or a virtual machine.
+- **Linux** (`uname -s` prints `Linux`): read [references/linux.md](references/linux.md) now. One script replaces Step 1, and Step 6 has
+  its own command. Every other step works as written, with `BREW=/usr`.
+- **Mac** (`uname -s` prints `Darwin`): follow the steps as written.
 
-### Step 8: Create Django Superuser
+`<SKILL_DIR>` below is the folder that contains this file. `<PROJECT_ROOT>` is the absolute path of the open folder.
 
-This step is fully automated. Create a superuser with simple credentials for local development:
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py shell -c "
-from django.contrib.auth import get_user_model
-User = get_user_model()
-if not User.objects.filter(username='admin').exists():
-    User.objects.create_superuser(username='admin', email='admin@example.com', password='admin1234')
-    print('Superuser created: admin / admin1234')
-else:
-    print('Superuser already exists')
-"
-```
-> Replace `<VERSION>` with the actual PostgreSQL version detected in Step 4.
-
-Tell the user: admin panel is at https://localhost:8000/admin (credentials: `admin` / `admin1234`).
-
-### Step 9: Configure Environment Variables
-
-**PAUSE — Human action required:**
-Ask the user to provide their credentials. They need to provide ALL of the following:
-- Google OAuth Client ID and Secret
-- Mailjet API keys and sender email
-- Stripe Price IDs (6 values)
-- Stripe test secret key (starts with `sk_test_`)
-
-LLM API keys (OpenAI or Google) are **optional at this stage** — see the note below.
-
-Tell the user where to find each value:
-- **Google OAuth**: Google Cloud Console credentials (configured during infra setup)
-- **Email**: Mailjet API credentials (configured during infra setup)
-- **Stripe Price IDs**: Shown during deployment output, or in the deployment dashboard details
-- **Stripe test secret key**: Stripe Dashboard → Developers → API keys → Secret key (test mode)
-- **OpenAI API key**: platform.openai.com → API keys
-- **Google Gemini API key**: aistudio.google.com → Get API key
-
-Create `$PROJECT_ROOT/.env.development` with their values:
+**Check the folder first**, before you install anything (Mac and Linux):
 
 ```bash
-# Backend and Frontend URLs
-FRONTEND_URL="https://localhost:5173"
-BACKEND_URL="https://localhost:8000"
-
-# Django Superuser (local dev only)
-DJANGO_SUPERUSER_USERNAME=admin
-DJANGO_SUPERUSER_EMAIL=admin@example.com
-DJANGO_SUPERUSER_PASSWORD=admin1234
-
-# Google OAuth
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-
-# Email Configuration
-DEFAULT_FROM_EMAIL=
-MAILJET_API_URL=https://api.mailjet.com/v3.1/
-MJ_APIKEY_PUBLIC=
-MJ_APIKEY_PRIVATE=
-
-# Stripe Price IDs
-STRIPE_PREMIUM_MONTHLY_PRICE_ID=
-STRIPE_PREMIUM_YEARLY_PRICE_ID=
-STRIPE_STANDARD_MONTHLY_PRICE_ID=
-STRIPE_STANDARD_YEARLY_PRICE_ID=
-STRIPE_STARTER_MONTHLY_PRICE_ID=
-STRIPE_STARTER_YEARLY_PRICE_ID=
-
-# SEO — set to true when ready for search engines to index your site
-# Switches robots.txt from Disallow: / to Allow: / and adds a sitemap reference
-SEO_ENABLED=
-
-# LLM API Keys (optional — see note below)
-OPENAI_API_KEY=
-GOOGLE_API_KEY=
+cd "<PROJECT_ROOT>" && bash "<SKILL_DIR>/scripts/get_app.sh" check https://github.com/USER/REPO
 ```
 
-**Note on LLM API keys:** If neither `OPENAI_API_KEY` nor `GOOGLE_API_KEY` is set, the app's chat assistant will not work. This is intentional — the chat is designed to be grounded on information specific to the product being built, so it should be configured deliberately rather than working out of the box with a generic model. The same applies to the deployed app: no LLM key is set in production by default.
+If it says `STOPPED`, don't move or delete anything. Ask the user to create a new empty folder, named like their app (`REPO`),
+open it in Claude, and start the skill again there.
 
-You are not limited to OpenAI or Google. The app uses LangChain, which supports a wide range of model providers (Anthropic, Mistral, Ollama, etc.). LangChain's documentation makes it straightforward to swap in any supported model. To enable the chat assistant, add the appropriate API key and update the model configuration when you're ready.
+---
 
-Verify `.env.development` is listed in `$PROJECT_ROOT/.gitignore`.
+## Step 1: The password step (Mac)
 
-### Step 10: Insert Stripe API Key and Sync Data
-
-This step is fully automated — no human action needed.
-
-**Insert the Stripe test key into the database** using the `sk_test_` key from step 9. The database is always fresh (created in Step 4), so insert directly without checking:
 ```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py shell -c "
-from djstripe.models import APIKey
-stripe_key = 'sk_test_...'  # use the actual key from step 9
-is_test = 'sk_test_' in stripe_key
-APIKey.objects.create(
-    secret=stripe_key,
-    livemode=not is_test
-)
-print('API key added successfully')
-"
-```
-> Replace `<VERSION>` with the actual PostgreSQL version detected in Step 4.
-
-**Sync Stripe data:**
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && python $PROJECT_ROOT/manage.py djstripe_sync_models product price customer subscription WebhookEndpoint 2>&1 | tail -20
+bash "<SKILL_DIR>/scripts/mac-setup.sh" --check
 ```
 
-This pulls products, prices, customers, subscriptions, and webhook endpoints from Stripe test mode into the local database.
-
-> **Do NOT add `plan` to this command.** dj-stripe 2.10+ removed the `Plan` model, and including it aborts the
-> whole sync with `CommandError: Unknown model: djstripe.plan` — nothing gets synced. Prices replaced Plans.
-
-A fresh Stripe test account normally reports `(no results)` for Customer and Subscription. That is expected,
-not a failure — only Product, Price, and WebhookEndpoint should return rows.
-
-**Verify the price IDs actually match.** A sync can succeed while `.env.development` still holds price IDs from a
-different Stripe account, which silently breaks the pricing page. Confirm every configured ID exists in the synced data:
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && export PATH="/opt/homebrew/opt/postgresql@<VERSION>/bin:$PATH" && source $PROJECT_ROOT/.venv/bin/activate && cd $PROJECT_ROOT && python manage.py shell -c "
-import os
-from djstripe.models import Price
-db = {p.id: p for p in Price.objects.all()}
-names = ['STRIPE_STARTER_MONTHLY_PRICE_ID','STRIPE_STARTER_YEARLY_PRICE_ID','STRIPE_STANDARD_MONTHLY_PRICE_ID','STRIPE_STANDARD_YEARLY_PRICE_ID','STRIPE_PREMIUM_MONTHLY_PRICE_ID','STRIPE_PREMIUM_YEARLY_PRICE_ID']
-ok = True
-for n in names:
-    pid = os.environ.get(n, '').strip()
-    p = db.get(pid)
-    if p:
-        print('OK   %-34s %s %s/%s' % (n, p.unit_amount / 100, p.currency.upper(), p.recurring.get('interval')))
-    else:
-        ok = False
-        print('MISS %-34s %s  <-- not in synced prices' % (n, pid))
-print('all match:', ok, '| prices in DB:', len(db))
-"
-```
-If any line says `MISS`, the price ID in `.env.development` belongs to a different Stripe account — get the correct
-IDs from the deployment output before continuing.
-
-### Step 11: Node.js + Frontend Dependencies
-
-Check: `node --version` (v18+ recommended)
-- If not found: install using OS-specific command from references/os-commands.md
+`ready` also prints `BREW`: remember this path and go to Step 2. With `setup needed`, copy the script to a short path:
 
 ```bash
-eval "$(/opt/homebrew/bin/brew shellenv)" && cd $PROJECT_ROOT/frontend && npm install
+cp "<SKILL_DIR>/scripts/mac-setup.sh" ~/otoshek-setup.sh
 ```
 
-Create `$PROJECT_ROOT/frontend/.env.local`. This holds the required local WebSocket URL plus optional feature variables (commented out — uncomment when ready to use). The block below is **safe to run more than once**: it only creates the file if missing, and only appends the WebSocket line if it isn't already set, so any values the user added are preserved.
+Then write this to the user, with the command as its own code block marked `bash`:
+
+> Your Mac needs two things that I can't install without your password: a tool that installs the other programs, and a
+> certificate for your local app.
+> 1. Click **Run** on this command:
+>
+> ```bash
+> bash ~/otoshek-setup.sh
+> ```
+>
+> 2. In the terminal that opens, type the password you use to log in to your Mac, and press Enter. Nothing appears while
+>    you type. That's normal.
+> 3. It can take 10 minutes. When it says **Done**, tell me here.
+>
+> If you don't see a Run button, copy the command, open the **Terminal** app, paste it and press Enter.
+
+Then run the check again. If the script stopped, read the terminal panel if you have a tool for it. Otherwise ask for the last
+lines. Remove `~/otoshek-setup.sh` at the end.
+
+## Step 2: Get the app from GitHub
+
+The repository is private. What matters is whether this computer can read **this repository**, not whether some
+GitHub account is connected: `ssh -T git@github.com` can succeed with the wrong account.
+
+If `git --version` fails, run `$BREW/bin/brew install git`.
+
+**2a. Try the access that already exists.** Test the HTTPS form first:
 
 ```bash
-ENV_LOCAL="$PROJECT_ROOT/frontend/.env.local"
+GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/USER/REPO HEAD
+```
 
-# Create with optional feature flags only if the file doesn't exist yet
-# (re-running the skill must not clobber values the user added).
-if [ ! -f "$ENV_LOCAL" ]; then
-  cat > "$ENV_LOCAL" << 'EOF'
-# Analytics — Google Analytics + Microsoft Clarity via Google Tag Manager
-# Get your GTM container ID from tagmanager.google.com
-# Setting this activates tracking scripts and shows the cookie consent banner
-# VITE_GTM_ID=GTM-XXXXXXX
+If that fails, test SSH. Try `git@github.com:USER/REPO.git`, then the same with each GitHub alias listed in
+`~/.ssh/config` (for example `git@github.com-work:USER/REPO.git`):
 
-# SEO — removes noindex from all pages and enables per-page titles/descriptions
-# Must also set SEO_ENABLED=true in .env.development (controls robots.txt)
-# VITE_SEO_ENABLED=true
+```bash
+GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new" git ls-remote git@github.com:USER/REPO.git HEAD
+```
+
+The first address that prints a commit is `CLONE_URL`. Go to 2c.
+
+**2b. If none works, connect GitHub in the browser.** This is the normal path on a new computer. No SSH key is needed.
+
+```bash
+export PATH="<BREW>/bin:$PATH"; command -v gh >/dev/null || brew install gh 2>&1 | tail -3
+```
+
+Start the sign-in as a **background** command, because it waits for the user:
+
+```bash
+export PATH="<BREW>/bin:$PATH"; gh auth login --hostname github.com --git-protocol https --web --scopes workflow </dev/null
+```
+
+Read its output after a few seconds. It shows a one-time code. Open the page with `open https://github.com/login/device`
+and tell the user:
+
+> 1. In the page that just opened, sign in with **the GitHub account you used on Otoshek**.
+> 2. Enter this code: `XXXX-XXXX`
+> 3. Click **Authorize**. I'll continue by myself.
+
+When the command finishes, run `gh auth setup-git --hostname github.com` and repeat the HTTPS test from 2a. If the
+repository is still not found, the user signed in with another account: show `gh auth status` and run 2b again.
+
+**2c. Download it into the open folder.** If the app is already there, this changes nothing.
+
+```bash
+cd "<PROJECT_ROOT>" && bash "<SKILL_DIR>/scripts/get_app.sh" "<CLONE_URL>"
+```
+
+**2d. Make sure commits will work.** If `git -C "<PROJECT_ROOT>" config user.email` prints nothing, set an identity for
+this project only. With `gh` signed in:
+
+```bash
+cd "<PROJECT_ROOT>" && export PATH="<BREW>/bin:$PATH" \
+  && git config user.name "$(gh api user -q '.name // .login')" \
+  && git config user.email "$(gh api user -q '"\(.id)+\(.login)@users.noreply.github.com"')"
+```
+
+## Step 3: Detect the app and add its credentials
+
+**3a. Detect and save the settings.** Replace the first two values:
+
+```bash
+PROJECT_ROOT="<PROJECT_ROOT>"; BREW="<BREW>"
+cd "$PROJECT_ROOT" || exit 1
+PKG=$(sed -nE "s/.*['\"]([A-Za-z0-9_]+)\.settings['\"].*/\1/p" manage.py | head -1)
+APP_URL=$(sed -nE "s/^FRONTEND_URL *= *['\"]([^'\"]+)['\"].*/\1/p" "$PKG/settings.py" | head -1)
+[ -n "$APP_URL" ] || APP_URL=https://localhost:5173
+KEEP=$(grep " DB_NAME=" .git/otoshek-setup.env 2>/dev/null | tail -1)  # database from an earlier run
+cat > .git/otoshek-setup.env <<EOF
+export PROJECT_ROOT="$PROJECT_ROOT"
+export BREW="$BREW"
+export PKG="$PKG"
+export APP_URL="$APP_URL"
+export CERT_FILE="$HOME/certs/localhost+2.pem"
+export KEY_FILE="$HOME/certs/localhost+2-key.pem"
+export PATH="$BREW/bin:\$PATH:/Applications/Visual Studio Code.app/Contents/Resources/app/bin"
+cd "\$PROJECT_ROOT"
 EOF
+[ "$(uname -s)" != Linux ] || cat "<SKILL_DIR>/scripts/linux-env.sh" >> .git/otoshek-setup.env
+[ -z "$KEEP" ] || echo "$KEEP" >> .git/otoshek-setup.env
+echo "project package: $PKG"; echo "open the app at: $APP_URL"
+grep -iE '^django==' requirements.txt
+grep -q django_vite "$PKG/settings.py" && echo "pages: Django" || echo "pages: React"
+```
+
+`APP_URL` is the only address to give the user. It is `https://localhost:8000` with Django pages and
+`https://localhost:5173` with React pages. Both kinds of app run both servers.
+
+**3b. Credentials.** On the Otoshek deployment page, **View Local Dev Setup** has a block called `.env.development` with
+everything needed. The user may have saved it to a file already.
+
+Create the file if it doesn't exist, and open it in a text editor:
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+git check-ignore -q .env.development || echo ".env.development" >> .gitignore
+[ -f .env.development ] || (umask 077; echo "# Paste your Otoshek credentials below this line, then save" > .env.development)
+open -e .env.development
+```
+
+> I opened an empty file for your credentials. Please:
+> 1. Copy everything from the credentials file you saved when you deployed. You can also find it on Otoshek: open your
+>    project's deployment page and click **View Local Dev Setup**.
+> 2. Paste it into the file I opened, and save with **Cmd+S** (**Ctrl+S** on Windows and Linux).
+> 3. Tell me when it's done. Don't paste the keys here in the chat.
+
+Then check it. This prints names only:
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+for n in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET DEFAULT_FROM_EMAIL MAILJET_API_URL MJ_APIKEY_PUBLIC MJ_APIKEY_PRIVATE STRIPE_SECRET_KEY \
+  STRIPE_STARTER_MONTHLY_PRICE_ID STRIPE_STARTER_YEARLY_PRICE_ID STRIPE_STANDARD_MONTHLY_PRICE_ID \
+  STRIPE_STANDARD_YEARLY_PRICE_ID STRIPE_PREMIUM_MONTHLY_PRICE_ID STRIPE_PREMIUM_YEARLY_PRICE_ID; do
+  v=$(sed -nE "s/^$n=[\"']?([^\"']*)[\"']?[[:space:]]*$/\1/p" .env.development | tail -1)
+  case "$v" in ""|loading...|not-configured|error-fetching|your-*) echo "MISSING $n";; *) echo "ok      $n";; esac
+done
+grep -qE "^STRIPE_SECRET_KEY=[\"']?sk_live_" .env.development && echo "STOP: this is a live Stripe key"
+sed -i.bak -E "s#^FRONTEND_URL=.*#FRONTEND_URL=\"$APP_URL\"#" .env.development && rm -f .env.development.bak
+```
+
+If something is missing, name it and ask the user to add it. They can continue without it, but say what won't work:
+Google sign-in, emails, or the pricing page. Never continue with a live Stripe key: ask for the sandbox key, which starts
+with `sk_test_`.
+
+## Step 4: HTTPS certificates
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+command -v mkcert >/dev/null || brew install mkcert 2>&1 | tail -3
+if [ ! -f "$CERT_FILE" ] || [ ! -f "$KEY_FILE" ] || ! openssl x509 -checkend 604800 -noout -in "$CERT_FILE" >/dev/null; then
+  mkdir -p "$HOME/certs" && (cd "$HOME/certs" && mkcert -cert-file "$CERT_FILE" -key-file "$KEY_FILE" localhost 127.0.0.1 ::1 2>&1 | tail -3)
 fi
-
-# Ensure the required local assistant WebSocket URL is present (idempotent).
-# The local backend serves HTTPS on :8000, so the assistant WebSocket must use
-# wss://. Without this the frontend runtime falls back to ws://localhost:8000,
-# which cannot connect to the TLS-enabled backend — the chat message shows in the
-# UI but fails to send. Production uses a same-origin wss:// and does not need this.
-if ! grep -q '^VITE_WEBSOCKET_URL_LOCAL=' "$ENV_LOCAL"; then
-  printf '\n# Assistant WebSocket — local backend serves HTTPS on :8000, so wss:// is required.\nVITE_WEBSOCKET_URL_LOCAL=wss://localhost:8000\n' >> "$ENV_LOCAL"
-fi
+[ "$(uname -s)" = Darwin ] || trust_in_browsers
+if [ "$(uname -s)" = Darwin ]; then security verify-cert -c "$CERT_FILE"; else openssl verify -CApath /etc/ssl/certs "$CERT_FILE"; fi >/dev/null 2>&1 \
+  && echo TRUSTED || echo "NOT TRUSTED"
 ```
 
-Do NOT run `npm run dev` here — the frontend dev server is launched automatically via the "Django + Frontend" compound in launch.json (Step 3).
+If it says `NOT TRUSTED`, repeat the password step: Step 1, or the script in the Linux reference. Then run the block again.
 
-### Step 12: Verify
+Tell the user that you need nothing more from them for now, and that the rest takes several minutes.
 
-Tell the user:
-> Setup complete! To start developing:
-> 1. Open the project in VS Code: `code $PROJECT_ROOT`
-> 2. **Important:** Select **"Django + Frontend"** from the debug dropdown (top of the Run and Debug sidebar). By default VS Code selects "Django_server" only — you must switch to the compound once. VS Code will remember your selection for subsequent launches.
-> 3. Press **F5** — this launches both the Django backend and the frontend dev server in separate integrated terminals
-> 4. Open https://localhost:5173 (must use `https://`, not `http://`)
-> 5. You should see the application interface
-> 6. Try signing in with Google OAuth and testing subscription features
-
-Then offer the optional terminal shortcut in Step 13 — ask, do not assume.
-
-### Step 13: Optional CLI Shortcut
-
-**This step is OPTIONAL and requires explicit consent. Never create the shortcut unless the user asks for it.**
-
-Offer it once, then respect the answer:
-
-> Optionally, I can add a terminal shortcut so you can start both servers by typing a single word from
-> anywhere — no VS Code needed. It runs the backend and frontend together and stops both with Ctrl-C.
-> Want one? If so, what should it be called?
-
-Use `AskUserQuestion` with at least two options (e.g. "Yes, add a shortcut" / "No thanks"). If the user
-declines, skip the rest of this step entirely and do not bring it up again.
-
-#### 13a. Validate the requested name
-
-Once the user supplies a name, **verify it before writing anything**. Run in a login shell so aliases,
-functions, and the full `PATH` are all loaded:
+## Step 5: Tools
 
 ```bash
-zsh -lic 'NAME=<name>; command -v "$NAME" 2>&1 || echo FREE' 2>/dev/null
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+command -v python3.13 >/dev/null || brew install python@3.13 2>&1 | tail -3
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit((a==20&&b>=19)||(a==22&&b>=12)||a>22?0:1)' 2>/dev/null \
+  || brew install node 2>&1 | tail -3
+command -v code >/dev/null || brew install --cask visual-studio-code 2>&1 | tail -3
+code --install-extension ms-python.python --install-extension ms-python.debugpy 2>&1 | tail -2
+python3.13 --version; node --version; code --version | head -1
 ```
 
-Reject the name and ask for another if **any** of these is true:
+- Node must be 20.19+, 22.12+ or newer. If the version printed is still too old, another Node (often nvm) comes first on
+  the path: ask the user before changing it.
+- If the user already uses another editor and doesn't want VS Code, skip it. The app doesn't need it.
 
-1. **Already taken** — `command -v` resolves to a binary, alias, function, or builtin.
-2. **Reserved/common command** — even if not currently installed, refuse names that collide with standard
-   tooling the user may install later: `git ls cd rm mv cp sudo su kill ssh scp npm npx node python pip brew
-   docker code open curl wget make cat echo env export source exit man ps df du tar zip find grep sed awk
-   chmod chown ln mkdir touch head tail diff which type date clear vi vim nano psql createdb dropdb celery
-   django-admin serve start stop run build deploy install update upgrade test`.
-3. **Dangerously similar to a destructive command** — reject anything within one character of `rm`, `mv`,
-   `dd`, `su`, `sudo`, `kill`, `shutdown`, `reboot`, `mkfs`, `fdisk`. A shortcut named `rn` or `sudp` turns a
-   typo into a launch, and worse, trains the muscle memory that lives next to `rm`.
-4. **Single character** — too likely to collide with a personal alias the user forgot about.
-5. **Not a valid shell identifier** — must match `^[a-zA-Z_][a-zA-Z0-9_-]*$`.
+## Step 6: PostgreSQL (Mac)
 
-Tell the user *why* a name was rejected and ask for another. Do not silently pick a different name yourself.
+On Linux, use the command in the reference file instead.
 
-#### 13b. Detect what the project actually runs
-
-Do not assume module names — generated projects differ. Derive them:
+Use version **15 or newer**. Django 6.1 refuses version 14. A computer can have several versions at once, each on its own
+port, so find a suitable server and use **its** port.
 
 ```bash
-# Django settings module, e.g. "sme_automation.settings" -> project package is "sme_automation"
-grep -o "DJANGO_SETTINGS_MODULE['\"], *['\"][^'\"]*" $PROJECT_ROOT/manage.py | sed "s/.*['\"]//"
-# Celery present?
-ls $PROJECT_ROOT/*/celery.py 2>/dev/null || echo "no celery"
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+for v in 18 17 16 15; do
+  [ -x "$BREW/opt/postgresql@$v/bin/psql" ] || continue
+  echo "found $v, port: $(sed -n 4p "$BREW/var/postgresql@$v/postmaster.pid" 2>/dev/null || echo 'not running')"
+done
+lsof -nP -iTCP:5432 -sTCP:LISTEN >/dev/null 2>&1 && echo "5432: in use" || echo "5432: free"
 ```
 
-- **Celery**: include a worker process only if a `celery.py` exists in the project package.
-- **`REDIS_URL`**: set it only if the project actually needs Redis *and* a local Redis is running
-  (`redis-cli ping`). Most generated apps fall back to `InMemoryChannelLayer` when it is unset — exporting a
-  URL that points at a Redis that is not running **breaks the assistant WebSocket**. When in doubt, leave it unset.
-- If the user has other project launchers using Redis, give this one a **different Redis DB number** to avoid
-  cross-project key collisions.
+- **Found and running:** use the newest one, with the port shown.
+- **Found, not running:** start it with `brew services start postgresql@<V>`.
+- **None found:** `brew install postgresql@17 2>&1 | tail -3`, then start it. If 5432 is in use by an older version, leave
+  that one alone and give the new server another port **before** starting it:
+  ```bash
+  . "<PROJECT_ROOT>/.git/otoshek-setup.env"; echo "port = 5433" >> "$BREW/var/postgresql@17/postgresql.conf"
+  ```
 
-#### 13c. Write the function
-
-Back up the shell config first, then append. Use `~/.zshrc` for zsh, `~/.bashrc` for bash (check `$SHELL`):
+Create the database, with the version and port you chose:
 
 ```bash
-cp ~/.zshrc ~/.zshrc.bak-$(date +%Y%m%d-%H%M%S)
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+PG_BIN="$BREW/opt/postgresql@<V>/bin"; PG_PORT=<PORT>; export PATH="$PG_BIN:$PATH" PGHOST=localhost PGPORT="$PG_PORT"
+for i in 1 2 3 4 5 6 7 8 9 10; do pg_isready -q && break; sleep 1; done; pg_isready || exit 1
+psql -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='postgres'" | grep -q 1 || createuser -s postgres
+BASE="local_$PKG"; DB_NAME="$BASE"; i=1
+while psql -U postgres -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$DB_NAME'" | grep -q 1; do i=$((i+1)); DB_NAME="${BASE}_$i"; done
+createdb -U postgres -O postgres "$DB_NAME" && cat >> .git/otoshek-setup.env <<EOF
+export PATH="$PG_BIN:\$PATH" PG_PORT="$PG_PORT" DB_NAME="$DB_NAME"
+EOF
+echo "database: $DB_NAME on port $PG_PORT"
 ```
 
-Append a function named after the user's chosen name (`<NAME>`), substituting the detected
-`<PROJECT_PACKAGE>`, `$PROJECT_ROOT`, and cert paths:
+If `otoshek-setup.env` already has a `DB_NAME` from an earlier run, keep that database and skip this block.
+
+## Step 7: Point the app to this computer
+
+Three files contain settings for the local computer: the database in `<PKG>/settings.py`, and the certificate paths in
+`frontend/vite.config.ts` and `.vscode/launch.json` (apps ship with paths from another computer). They are in the same
+place in all four versions of the app. Production doesn't use these values, so they are safe to commit.
 
 ```bash
-# <APP_NAME> local launcher
-<NAME>() {
-  local root_dir="$PROJECT_ROOT"
-  local python_bin="$root_dir/.venv/bin/python"
-  local app_name="<APP_NAME>"
-  local frontend_url="https://localhost:5173"
-  local backend_pid=""
-  local frontend_pid=""
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+python3.13 "<SKILL_DIR>/scripts/configure.py" && git diff --stat
+```
 
-  if [[ ! -x "$python_bin" ]]; then
-    echo "$app_name: venv not found at $python_bin" >&2
-    return 1
-  fi
+If it reports a problem, the app is older or was modified. Read the file it names and make the same change by hand:
+`DATABASES` must use `DB_NAME`, `localhost`, `PG_PORT`, and user `postgres` with an empty password (on Linux: user and
+password `otoshek`), and every certificate path must be
+`KEY_FILE` or `CERT_FILE`. If `launch.json` is missing, or doesn't start the backend with `daphne` (other commands don't
+support the chat assistant's WebSocket), replace it with this version and the real values:
 
-  cd "$root_dir" || return
-
-  _<NAME>_cleanup() {
-    trap - INT TERM EXIT
-    if [[ -n "$frontend_pid" ]] && kill -0 "$frontend_pid" 2>/dev/null; then
-      kill "$frontend_pid" 2>/dev/null || true
-    fi
-    if [[ -n "$backend_pid" ]] && kill -0 "$backend_pid" 2>/dev/null; then
-      kill "$backend_pid" 2>/dev/null || true
-    fi
-    wait 2>/dev/null || true
-  }
-
-  trap _<NAME>_cleanup INT TERM EXIT
-
-  echo "Starting $app_name backend..."
-  (
-    cd "$root_dir"
-    export PYTHONUNBUFFERED=1
-    export DJANGO_SETTINGS_MODULE="<PROJECT_PACKAGE>.settings"
-    exec "$python_bin" -m daphne -e "ssl:8000:privateKey=$KEY_FILE:certKey=$CERT_FILE" <PROJECT_PACKAGE>.asgi:application
-  ) &
-  backend_pid=$!
-
-  echo "Starting $app_name frontend..."
-  (
-    cd "$root_dir/frontend"
-    exec npm run dev
-  ) &
-  frontend_pid=$!
-
-  echo "$app_name frontend running on $frontend_url"
-  echo "Admin: https://localhost:8000/admin (admin / admin1234)"
-  echo "Press Ctrl-C to stop backend and frontend."
-
-  sleep 3
-  open "$frontend_url" >/dev/null 2>&1 || true
-
-  wait "$backend_pid" "$frontend_pid"
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend",
+      "type": "debugpy",
+      "request": "launch",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "module": "daphne",
+      "args": ["-e", "ssl:8000:privateKey=KEY_FILE:certKey=CERT_FILE", "PKG.asgi:application"],
+      "django": true,
+      "justMyCode": true,
+      "env": { "PYTHONUNBUFFERED": "1", "DJANGO_SETTINGS_MODULE": "PKG.settings" },
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Frontend",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}/frontend"
+    }
+  ],
+  "compounds": [
+    { "name": "Backend + Frontend", "configurations": ["Backend", "Frontend"], "stopAll": true }
+  ]
 }
 ```
 
-Notes:
-- On **Linux**, replace `open` with `xdg-open`.
-- On **Windows**, skip this step — offer a `.bat` file or a PowerShell function in `$PROFILE` instead, and
-  only if the user wants one.
-- If the project has Celery, add a third background block (`-m celery -A <PROJECT_PACKAGE> worker -l info`)
-  and include its PID in the cleanup and the final `wait`.
+The script also adds the chat assistant's local address to `frontend/.env.local`.
 
-#### 13d. Verify it works
+## Step 8: Install the app
 
-Do not tell the user it works until these all pass:
+`psycopg2` is compiled during the install and needs PostgreSQL's `pg_config`, which Step 6 put on the path.
 
 ```bash
-# 1. Syntax is valid — a broken rc file breaks every new terminal
-zsh -n ~/.zshrc && echo "SYNTAX OK"
-# 2. The name resolves in a fresh login shell
-zsh -lic 'type <NAME>' 2>/dev/null
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+command -v pg_config || exit 1
+[ -x .venv/bin/python ] || python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt > .git/otoshek-pip.log 2>&1; echo "python packages: exit $?"; grep -iE "^error|Error:" .git/otoshek-pip.log | head -5
 ```
-
-Then launch it, confirm both ports answer, and confirm **Ctrl-C cleanup releases both ports** (a launcher
-that leaks processes will block the next run and F5):
 
 ```bash
-curl -s -o /dev/null -w "backend=%{http_code}\n" --max-time 3 https://localhost:8000/admin/login/
-curl -s -o /dev/null -w "frontend=%{http_code}\n" --max-time 3 https://localhost:5173/
-pkill -INT -f "<NAME>"; sleep 4
-lsof -nP -iTCP:8000 -sTCP:LISTEN >/dev/null 2>&1 || echo "8000 free"
-lsof -nP -iTCP:5173 -sTCP:LISTEN >/dev/null 2>&1 || echo "5173 free"
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+cd frontend && npm ci 2>&1 | tail -5
 ```
 
-Stop the servers when done so the ports are free for F5, and tell the user the function only takes effect in
-**new** terminal tabs — for an already-open one they must run `source ~/.zshrc` first.
+If there is no `package-lock.json`, use `npm install`. These two commands can run at the same time.
+
+## Step 9: Database content
+
+**Tables and admin user:**
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+.venv/bin/python manage.py migrate 2>&1 | tail -3
+.venv/bin/python "<SKILL_DIR>/scripts/seed.py" admin 2>&1 | tail -1
+```
+
+**Stripe.** Skip if `STRIPE_SECRET_KEY` is missing. The key is read from `.env.development`; never write it in a command.
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+.venv/bin/python "<SKILL_DIR>/scripts/seed.py" stripe 2>&1 | tail -25
+```
+
+- `(no results)` for customers, payment methods or subscriptions is normal on a new account.
+- `MISS` means the price IDs and the secret key come from different Stripe accounts. The pricing page will be empty until
+  both come from the same deployment.
+
+## Step 10: Check that it works, then hand over
+
+**10a. Test it yourself first.** This starts the app, opens four addresses, and stops it. Don't tell the user it works until
+this passes. It can take two minutes.
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+.venv/bin/python "<SKILL_DIR>/scripts/shortcut.py" --files && .venv/bin/python .git/otoshek/run_app.py --check
+```
+
+All four must be `200`. On failure, read `backend.log` and `frontend.log` in `.git/otoshek` and fix the cause. If a port is
+busy, another app is running: ask the user to stop it. Don't stop programs you didn't start.
+
+**10b. Create the shortcut.** Always do this, without asking:
+
+```bash
+. "<PROJECT_ROOT>/.git/otoshek-setup.env"
+.venv/bin/python "<SKILL_DIR>/scripts/shortcut.py"; rm -f ~/otoshek-setup.sh
+```
+
+It creates **Start REPO** in the project folder. Tell the user, with the real values:
+
+> Your app is ready on your computer.
+> 1. Open your project folder and double-click **Start REPO**. You can move or copy this shortcut anywhere, for example to your
+>    Desktop. Leave the project folder itself where it is.
+> 2. A small window opens. The first start can take a minute, then your app opens in your browser.
+> 3. Keep the small window open while you work. Click **Stop the app** when you're done.
+>
+> Try signing in with Google, then open the pricing page.
+>
+> **To work on your idea**, stay here and describe what you want to change. You are already in your project's folder. Changes
+> appear in the browser by themselves or after you refresh the page.
+> Your changes stay on your computer until you push them to GitHub. **Pushing updates your live app.**
+
+On a Mac, add: "The first time, your Mac may ask if **Start REPO** can access your Desktop or Documents folder. Click **Allow**."
+
+Also mention:
+- The app's address is `<APP_URL>`. It must start with `https://`.
+- The admin page is `https://localhost:8000/admin` (user `admin`, password `admin1234`, on this computer only).
+- The chat assistant needs an AI provider key, such as `OPENAI_API_KEY`, in `.env.development`. It is off by default so
+  that they can first give it their own content.
+- Locally, Stripe events such as cancellations made in Stripe don't reach the app unless they set up the Stripe CLI. The
+  project explains it in `docs/LOCAL_SETUP_MANUAL.md`.
+
+If they ask about VS Code: it is installed, and **F5** with **Backend + Frontend** starts the app there. Use either VS Code or the
+shortcut, not both at the same time.

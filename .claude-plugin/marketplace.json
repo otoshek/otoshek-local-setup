@@ -7,9 +7,12 @@
   "plugins": [
     {
       "name": "otoshek-local-setup",
-      "source": "./",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/otoshek/otoshek-local-setup/archive/refs/heads/main.zip"
+      },
       "description": "Set up a complete local development environment for an Otoshek-deployed SaaS project",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "author": {
         "name": "Otoshek Dev",
         "email": "support@otoshek.com"
