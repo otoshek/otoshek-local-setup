@@ -7,6 +7,7 @@ Uses only Python's standard library.
 """
 import json
 import os
+import re
 import signal
 import socket
 import ssl
@@ -16,6 +17,7 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -58,6 +60,20 @@ def status(url):
         return e.code
     except OSError:
         return 0
+
+
+def warm_up():
+    """Load the page's styles and scripts once, so that the browser doesn't show an unstyled page on the first start."""
+    try:
+        context = ssl._create_unverified_context()
+        with urllib.request.urlopen(APP["url"], timeout=20, context=context) as r:
+            page = r.read().decode("utf-8", "replace")
+        for path in re.findall(r"""<(?:script|link)[^>]+(?:src|href)=["']([^"']+)["']""", page)[:20]:
+            address = urllib.parse.urljoin(APP["url"], path)
+            if urllib.parse.urlsplit(address).hostname == "localhost":
+                status(address)
+    except (OSError, ValueError):
+        pass
 
 
 def only_one():
@@ -289,6 +305,7 @@ def main():
                 servers.stop()
                 window.show("error", FAILED)
             return
+        warm_up()
         window.show("run", RUNNING.format(url=APP["url"]))
         webbrowser.open(APP["url"])
         healthy = True

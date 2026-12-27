@@ -40,7 +40,8 @@ no URL was given, ask for it.
   aloud, and don't print its values. The checks below only print variable names.
 - **No terminal work for the user.** Run everything yourself. The only exception is a command that needs their password,
   because you can't answer password prompts: Step 1. Give it alone, on **one line**, in a code block marked `bash`. The
-  Claude app then shows a **Run** button on it, which opens the terminal panel, where they type the password.
+  Claude app then shows a small **▷** button on it. After that, the user must click **Type in terminal**: until then, the
+  cursor stays in the chat, and they could type their password there by mistake. Always warn them about that.
 - **Don't open VS Code** or any other developer tool in front of the user. It is installed for later.
 - **Safe to run again.** Every step checks what already exists. Never drop or alter an existing database.
 
@@ -94,17 +95,22 @@ Then write this to the user, with the command as its own code block marked `bash
 
 > Your Mac needs two things that I can't install without your password: a tool that installs the other programs, and a
 > certificate for your local app.
-> 1. Click **Run** on this command:
+> 1. Click the small **▷** button on this command:
 >
 > ```bash
 > bash ~/otoshek-setup.sh
 > ```
 >
-> 2. In the terminal that opens, type the password you use to log in to your Mac, and press Enter. Nothing appears while
+> 2. Click **Type in terminal**, just below the command.
+> 3. In the terminal that opens, type the password you use to log in to your Mac, and press Enter. Nothing appears while
 >    you type. That's normal.
-> 3. It can take 10 minutes. When it says **Done**, tell me here.
+> 4. It can take 10 minutes. Near the end, your Mac may ask for the same password again in one or two separate windows. That's
+>    for the certificate, so enter it there too.
+> 5. When the terminal says **Done**, tell me here.
 >
-> If you don't see a Run button, copy the command, open the **Terminal** app, paste it and press Enter.
+> **Type your password only in the terminal, never here in the chat.**
+>
+> If you don't see the ▷ button, copy the command, open the **Terminal** app, paste it and press Enter.
 
 Then run the check again. If the script stopped, read the terminal panel if you have a tool for it. Otherwise ask for the last
 lines. Remove `~/otoshek-setup.sh` at the end.
@@ -432,7 +438,8 @@ It creates **Start REPO** in the project folder. Tell the user, with the real va
 > appear in the browser by themselves or after you refresh the page.
 > Your changes stay on your computer until you push them to GitHub. **Pushing updates your live app.**
 
-On a Mac, add: "The first time, your Mac may ask if **Start REPO** can access your Desktop or Documents folder. Click **Allow**."
+If the project is in Documents, Desktop or Downloads on a Mac, add: "The first time, your Mac asks if **python3.13** can access that
+folder. That's your app starting. Click **Allow**."
 
 Also mention:
 - The app's address is `<APP_URL>`. It must start with `https://`.

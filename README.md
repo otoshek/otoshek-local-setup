@@ -15,25 +15,25 @@ You don't need to install anything else. The skill installs what is missing.
 
 ## 1. Create a folder for your app
 
-Create a new **empty** folder and give it the same name as your app on GitHub, for example `invoice-tracker`. Open this folder in
-Claude Code. Your app will be placed directly in it, so you can keep working in the same place afterwards.
+In the Claude app, open the **Code** tab, click the folder menu below the message box, and choose **Open a folder**. On a Mac, click
+**New Folder** right there, without choosing Documents or Desktop first, so your Mac has fewer permission questions later. Give the folder the same
+name as your app on GitHub, for example `invoice-tracker`. Open it, and click **Trust workspace** when Claude asks.
+
+The folder must be **empty**. Your app will be placed directly in it, so you can keep working in the same place afterwards.
 
 ## 2. Install the skill
 
-You only do this once. Type these two lines in Claude Code, one after the other:
+You only do this once. Paste this into the chat:
 
 ```
-/plugin marketplace add https://raw.githubusercontent.com/otoshek/otoshek-local-setup/main/.claude-plugin/marketplace.json
+Install this skill for me: https://github.com/otoshek/otoshek-local-setup
 ```
 
-```
-/plugin install otoshek-local-setup@otoshek-local-setup
-```
-
-In the Claude desktop app, you can also click **+** next to the message box and open **Plugins**. Then start a new session in the same
-folder.
+You don't need Git. If your Mac offers to install developer tools, click **Cancel**.
 
 ## 3. Run it
+
+Paste this into the same chat, with the address of your own app:
 
 ```
 /otoshek-local-setup https://github.com/YOUR_USERNAME/YOUR_REPO
@@ -45,12 +45,13 @@ Claude skips what you already have and installs what is missing. It asks for you
 
 | When | Mac | Windows | Ubuntu |
 |---|---|---|---|
-| Tools are missing | Click **Run** on the command Claude shows and type your password | Click **Yes** when Windows asks for permission | Click **Run** on the command Claude shows and type your password |
+| Tools are missing | Click **▷** on the command Claude shows, then **Type in terminal**, and type your password | Click **Yes** when Windows asks for permission | The same as on a Mac |
 | GitHub isn't connected | Enter a one-time code on github.com | The same | The same |
 | Credentials | Paste them into the file Claude opens, never in the chat | The same | The same |
-| The local certificate | Nothing more | Click **Yes** when Windows asks to install a certificate | Nothing. If Firefox is open, close it and open it again. |
+| The local certificate | Type your password again when your Mac asks for it in a separate window | Click **Yes** when Windows asks to install a certificate | Nothing. If Firefox is open, close it and open it again. |
 
-If you don't see a **Run** button, copy the command into the Terminal app.
+Type your password only in the terminal or in your Mac's own windows, never in the chat. If you don't see the **▷** button, copy the command into
+the Terminal app.
 
 After that, Claude works by itself: it sets up the database, loads your Stripe products, starts the app and checks that it works.
 
@@ -71,7 +72,7 @@ at the same time.
 
 Apps with Django pages and with React pages:
 
-- **macOS**, with Django 5.2 and 6.1, on a Mac that already had Homebrew
+- **macOS**, with Django 5.2 and 6.1. With Django 6.1 and Django pages also on an empty Mac, in the Claude app.
 - **Ubuntu** 26.04 with Django 6.1. An earlier version of the skill was also tested on 22.04 and 24.04.
 - **Windows**, with Django 6.1, on Windows Server 2025, not yet on Windows 11
 
@@ -79,6 +80,23 @@ Other Linux systems are not supported by the setup script. Each app also include
 `docs/LOCAL_SETUP_MANUAL.md`.
 
 ## Update the skill
+
+Paste this into the chat:
+
+```
+Update this skill for me: https://github.com/otoshek/otoshek-local-setup
+```
+
+## If you use Claude Code in a terminal
+
+There, you can install the skill as a plugin instead of step 2:
+
+```
+/plugin marketplace add https://raw.githubusercontent.com/otoshek/otoshek-local-setup/main/.claude-plugin/marketplace.json
+/plugin install otoshek-local-setup@otoshek-local-setup
+```
+
+And update it with:
 
 ```
 /plugin marketplace update otoshek-local-setup

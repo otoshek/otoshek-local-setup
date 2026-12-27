@@ -16,17 +16,20 @@ cp "<SKILL_DIR>/scripts/linux-setup.sh" ~/otoshek-setup.sh
 Then write this to the user, with the command as its own code block marked `bash`:
 
 > I need your password once, to install the tools for your app.
-> 1. Click **Run** on this command:
+> 1. Click the small **▷** button on this command:
 >
 > ```bash
 > bash ~/otoshek-setup.sh
 > ```
 >
-> 2. In the terminal that opens, type the password you use to log in to your computer, and press Enter. Nothing appears
+> 2. Click **Type in terminal**, just below the command.
+> 3. In the terminal that opens, type the password you use to log in to your computer, and press Enter. Nothing appears
 >    while you type. That's normal.
-> 3. It takes a few minutes. When it says **Done**, tell me here.
+> 4. It takes a few minutes. When it says **Done**, tell me here.
 >
-> If you don't see a Run button, copy the command, open the **Terminal** app, paste it with **Ctrl+Shift+V** and press Enter.
+> **Type your password only in the terminal, never here in the chat.**
+>
+> If you don't see the ▷ button, copy the command, open the **Terminal** app, paste it with **Ctrl+Shift+V** and press Enter.
 
 If it stops, read the terminal panel if you have a tool for it, or ask for the last lines. It is safe to run again after fixing the
 cause.
