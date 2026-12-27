@@ -7,8 +7,8 @@ A Claude Code skill that gets your Otoshek app running on your own computer, so 
 - **A Mac, a Windows 11 PC, or a computer with Ubuntu** (22.04, 24.04 or 26.04).
 - **Your app, deployed with Otoshek**, and the GitHub account you used to deploy it. All versions work: Django 5.2 or 6.1,
   with React pages or Django pages.
-- **Your credentials.** On your Otoshek deployment page, click **View Local Dev Setup** and copy the `.env.development`
-  block into a file on your computer.
+- **Your credentials.** They are on your Otoshek dashboard: **Local Dev Setup** in your project shows them. You copy them when Claude
+  asks for them.
 - **Claude Code**, in the Claude desktop app or in a terminal. If you use **ChatGPT**, see [With ChatGPT](#with-chatgpt).
 
 You don't need to install anything else. The skill installs what is missing.
@@ -33,20 +33,22 @@ You don't need Git. If your Mac offers to install developer tools, click **Cance
 
 ## 3. Run it
 
-Paste this into the same chat, with the address of your own app:
+1. Copy this command and paste it into the same chat. Don't send it yet.
 
-```
-/otoshek-local-setup https://github.com/YOUR_USERNAME/YOUR_REPO
-```
+   ```
+   /otoshek-local-setup https://github.com/YOUR_USERNAME/YOUR_REPO
+   ```
 
-You'll find this address on your Otoshek deployment page, under **View Local Dev Setup**.
+2. On [otoshek.com](https://otoshek.com), sign in and click **Dashboard** in the sidebar. In your project, click **Local Dev Setup**, then
+   **Copy** next to **Repository URL**.
+3. Go back to the chat, select the example address and paste yours over it. Then send.
 
 Claude skips what you already have and installs what is missing. It asks for your help at the start, only when needed:
 
 | When | Mac | Windows | Ubuntu |
 |---|---|---|---|
 | Tools are missing | Click **▷** on the command Claude shows, then **Type in terminal**, and type your password | Click **Yes** when Windows asks for permission | The same as on a Mac |
-| GitHub isn't connected | Enter a one-time code on github.com | The same | The same |
+| GitHub isn't connected | Copy the one-time code Claude shows, and paste it on github.com | The same | The same |
 | Credentials | Paste them into the file Claude opens, never in the chat | The same | The same |
 | The local certificate | Type your password again when your Mac asks for it in a separate window | Click **Yes** when Windows asks to install a certificate | Nothing. If Firefox is open, close it and open it again. |
 
@@ -75,7 +77,7 @@ The same two messages work in the ChatGPT desktop app:
 1. Choose **Codex** at the top left. Click **Choose project** above the message box, then **New project**.
 2. Click **Add**. On a Mac, click the **house icon** with your name, then **New Folder**. Name the folder like your app on GitHub and open it.
 3. Click **Create project**, then **Trust folder**.
-4. Paste the message from step 2 above, and when the skill is installed, the message from step 3.
+4. Paste the message from step 2 above. When the skill is installed, follow step 3.
 
 ChatGPT has no **▷** button. When it shows a command that needs your password, copy the command, open the **Terminal** app, paste it and press
 Enter. Type your password there, never in the chat.

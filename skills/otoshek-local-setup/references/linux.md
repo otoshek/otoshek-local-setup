@@ -35,8 +35,7 @@ If it stops, read the terminal panel if you have a tool for it, or ask for the l
 cause.
 
 Then continue with Step 2, using `BREW=/usr`. The `brew install` commands in the steps are skipped, because everything is
-already installed. Don't install Homebrew. `open` works in every command that loads `otoshek-setup.env`; before Step 3a,
-give the user the address instead.
+already installed. Don't install Homebrew. `open` works in every command that loads `otoshek-setup.env`, so from Step 3b on.
 
 **Instead of Step 6**, create the database with the user `otoshek`, which the script added to PostgreSQL:
 

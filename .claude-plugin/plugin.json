@@ -1,6 +1,6 @@
 {
   "name": "otoshek-local-setup",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Set up a complete local development environment for an Otoshek-deployed SaaS project",
   "author": {
     "name": "Otoshek Dev",

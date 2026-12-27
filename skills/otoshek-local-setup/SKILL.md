@@ -21,7 +21,8 @@ Get the user's deployed Otoshek app running on their own computer.
 ```
 
 The app goes **directly into the folder that is open**, so that the user can keep working in the same place afterwards. If
-no URL was given, ask for it.
+no URL was given, or it is still the example with `YOUR_USERNAME`, ask for it. The user finds it on their Otoshek dashboard: click
+**Local Dev Setup** in the project, then **Copy** next to **Repository URL**.
 
 ## How to work
 
@@ -149,12 +150,18 @@ Start the sign-in as a **background** command, because it waits for the user:
 export PATH="<BREW>/bin:$PATH"; gh auth login --hostname github.com --git-protocol https --web --scopes workflow </dev/null
 ```
 
-Read its output after a few seconds. It shows a one-time code. Open the page with `open https://github.com/login/device`
-and tell the user:
+Read its output after a few seconds. It shows a one-time code. **Don't open the page yourself**: it would cover the code before
+the user can copy it. Tell the user, with the code in its own code block so that it has a copy button:
 
-> 1. In the page that just opened, sign in with **the GitHub account you used on Otoshek**.
-> 2. Enter this code: `XXXX-XXXX`
-> 3. Click **Authorize**. I'll continue by myself.
+> 1. Copy this code:
+>
+>    ```
+>    XXXX-XXXX
+>    ```
+>
+> 2. Open https://github.com/login/device and sign in with **the GitHub account you used on Otoshek**. If you are asked where
+>    links should open, choose your browser.
+> 3. Paste the code, click **Continue**, then **Authorize**. I'll continue by myself.
 
 When the command finishes, run `gh auth setup-git --hostname github.com` and repeat the HTTPS test from 2a. If the
 repository is still not found, the user signed in with another account: show `gh auth status` and run 2b again.
@@ -205,8 +212,9 @@ grep -q django_vite "$PKG/settings.py" && echo "pages: Django" || echo "pages: R
 `APP_URL` is the only address to give the user. It is `https://localhost:8000` with Django pages and
 `https://localhost:5173` with React pages. Both kinds of app run both servers.
 
-**3b. Credentials.** On the Otoshek deployment page, **View Local Dev Setup** has a block called `.env.development` with
-everything needed. The user may have saved it to a file already.
+**3b. Credentials.** On the Otoshek dashboard, **Local Dev Setup** in the user's project has a block called
+`.env.development` with everything needed. The project's deployment page has the same button, called **View Local Dev Setup**.
+The user may have saved the credentials to a file already.
 
 Create the file if it doesn't exist, and open it in a text editor:
 
@@ -218,8 +226,8 @@ open -e .env.development
 ```
 
 > I opened an empty file for your credentials. Please:
-> 1. Copy everything from the credentials file you saved when you deployed. You can also find it on Otoshek: open your
->    project's deployment page and click **View Local Dev Setup**.
+> 1. On your Otoshek dashboard, click **Local Dev Setup** in your project. Under **Local environment variables**, click **Copy** next
+>    to `.env.development`. If you saved the credentials to a file when you deployed, you can copy everything from there instead.
 > 2. Paste it into the file I opened, and save with **Cmd+S** (**Ctrl+S** on Windows and Linux).
 > 3. Tell me when it's done. Don't paste the keys here in the chat.
 
@@ -403,6 +411,10 @@ If there is no `package-lock.json`, use `npm install`. These two commands can ru
 - `(no results)` for customers, payment methods or subscriptions is normal on a new account.
 - `MISS` means the price IDs and the secret key come from different Stripe accounts. The pricing page will be empty until
   both come from the same deployment.
+- `OLD` means the price is archived in Stripe, usually because a newer deployment replaced the plans. The pricing page then
+  shows sample plans with "Plan not available". Ask the user to copy the `.env.development` block again from **Local Dev
+  Setup** on their Otoshek dashboard, paste it over the old one in the file, and save. Restore the local values that the setup
+  changed in that file, then run this step again.
 
 ## Step 10: Check that it works, then hand over
 

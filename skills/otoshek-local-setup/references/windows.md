@@ -31,12 +31,9 @@ If PostgreSQL was already on the computer, the blue window may ask for its passw
 
 ## 2. The app from GitHub: `access`, `login`, `clone`
 
-`access https://github.com/USER/REPO` prints `access ok` or `NO ACCESS`. With `NO ACCESS`, run `login` in the background. It opens
-GitHub in the browser and prints a one-time code within a few seconds. Read the code from its output and tell the user:
-
-> 1. In the page that just opened, sign in with **the GitHub account you used on Otoshek**.
-> 2. Enter this code: `XXXX-XXXX`
-> 3. Click **Authorize**. I'll continue by myself.
+`access https://github.com/USER/REPO` prints `access ok` or `NO ACCESS`. With `NO ACCESS`, run `login` in the background. It
+prints a one-time code within a few seconds and waits. Read the code from its output. Don't open the page yourself: it would cover
+the code. Use the message of Step 2b in SKILL.md, with the code in its own code block.
 
 Then run `access` again. If there is still no access, they signed in with another account: run `login` again.
 

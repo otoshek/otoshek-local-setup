@@ -12,7 +12,7 @@
         "url": "https://github.com/otoshek/otoshek-local-setup/archive/refs/heads/main.zip"
       },
       "description": "Set up a complete local development environment for an Otoshek-deployed SaaS project",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "author": {
         "name": "Otoshek Dev",
         "email": "support@otoshek.com"

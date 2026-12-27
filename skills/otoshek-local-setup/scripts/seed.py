@@ -38,8 +38,9 @@ elif sys.argv[1] == "stripe":
     call_command("djstripe_sync_models", "product", "price", "customer", "paymentmethod", "subscription")
     from djstripe.models import Price
 
-    known = set(Price.objects.values_list("id", flat=True))
+    known = dict(Price.objects.values_list("id", "active"))
     for tier in ("STARTER", "STANDARD", "PREMIUM"):
         for period in ("MONTHLY", "YEARLY"):
             name = f"STRIPE_{tier}_{period}_PRICE_ID"
-            print("ok  " if os.environ.get(name, "").strip() in known else "MISS", name)
+            active = known.get(os.environ.get(name, "").strip())
+            print("MISS" if active is None else "ok  " if active else "OLD ", name)

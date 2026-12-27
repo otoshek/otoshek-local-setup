@@ -132,7 +132,6 @@ if ($Step -in 'access', 'login', 'clone') {
   $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'  # fail instead of opening a sign-in window
   $url = $Project
   if ($Step -eq 'login') {
-    Start-Process 'https://github.com/login/device'
     & cmd.exe /c 'gh.exe auth login --hostname github.com --git-protocol https --web --scopes workflow < NUL 2>&1'
     if ($LASTEXITCODE -ne 0) { Stop-Setup 'GitHub sign-in did not finish. Run the login step again.' }
     & gh.exe auth setup-git --hostname github.com
